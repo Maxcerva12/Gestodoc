@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Military RAG Chat</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; height: 100vh; display: flex; flex-direction: column; }
+
+    header { background: #1e293b; padding: 16px 24px; border-bottom: 1px solid #334155; display: flex; align-items: center; gap: 12px; }
+    header h1 { font-size: 1.25rem; font-weight: 700; color: #38bdf8; }
+    .badge { background: #0ea5e9; color: white; font-size: 0.7rem; padding: 2px 8px; border-radius: 12px; font-weight: 600; }
+
+    .main { display: flex; flex: 1; overflow: hidden; }
+
+    /* Sidebar */
+    .sidebar { width: 300px; background: #1e293b; border-right: 1px solid #334155; display: flex; flex-direction: column; padding: 16px; gap: 12px; overflow-y: auto; }
+    .sidebar h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.1em; color: #94a3b8; }
+
+    .upload-zone { border: 2px dashed #475569; border-radius: 8px; padding: 20px; text-align: center; cursor: pointer; transition: border-color 0.2s; }
+    .upload-zone:hover { border-color: #38bdf8; }
+    .upload-zone input { display: none; }
+    .upload-zone label { cursor: pointer; color: #94a3b8; font-size: 0.85rem; }
+    .upload-zone .icon { font-size: 2rem; margin-bottom: 8px; }
+
+    .upload-btn { background: #0ea5e9; color: white; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; width: 100%; transition: background 0.2s; }
+    .upload-btn:hover { background: #0284c7; }
+    .upload-btn:disabled { background: #475569; cursor: not-allowed; }
+
+    .doc-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .doc-item { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 10px 12px; font-size: 0.8rem; }
+    .doc-item .doc-name { color: #38bdf8; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .doc-item .doc-meta { color: #64748b; margin-top: 4px; }
+    .doc-item .doc-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .doc-item .tag { background: #1e3a5f; color: #7dd3fc; font-size: 0.7rem; padding: 1px 6px; border-radius: 10px; }
+
+    /* Chat area */
+    .chat-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+
+    .message { max-width: 80%; }
+    .message.user { align-self: flex-end; }
+    .message.assistant { align-self: flex-start; }
+
+    .bubble { padding: 12px 16px; border-radius: 12px; line-height: 1.6; font-size: 0.9rem; white-space: pre-wrap; word-wrap: break-word; }
+    .message.user .bubble { background: #0ea5e9; color: white; border-radius: 12px 12px 2px 12px; }
+    .message.assistant .bubble { background: #1e293b; border: 1px solid #334155; border-radius: 12px 12px 12px 2px; }
+
+    .meta { font-size: 0.72rem; color: #64748b; margin-top: 4px; }
+    .message.user .meta { text-align: right; }
+
+    .type-badge { display: inline-block; font-size: 0.65rem; padding: 1px 6px; border-radius: 8px; font-weight: 600; margin-right: 4px; }
+    .type-rag { background: #1e3a5f; color: #7dd3fc; }
+    .type-analytics { background: #1a3a2a; color: #4ade80; }
+    .type-structured { background: #3b1f4a; color: #c084fc; }
+    .type-hybrid { background: #3b2a1a; color: #fb923c; }
+
+    .thinking { display: flex; gap: 4px; align-items: center; padding: 12px 16px; background: #1e293b; border: 1px solid #334155; border-radius: 12px; width: fit-content; }
+    .dot { width: 6px; height: 6px; background: #94a3b8; border-radius: 50%; animation: bounce 1.2s infinite; }
+    .dot:nth-child(2) { animation-delay: 0.2s; }
+    .dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bounce { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-8px)} }
+
+    /* Input bar */
+    .input-bar { padding: 16px 20px; background: #1e293b; border-top: 1px solid #334155; display: flex; gap: 10px; align-items: flex-end; }
+    .input-bar textarea { flex: 1; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; color: #e2e8f0; font-size: 0.9rem; resize: none; min-height: 44px; max-height: 120px; outline: none; font-family: inherit; }
+    .input-bar textarea:focus { border-color: #0ea5e9; }
+    .send-btn { background: #0ea5e9; color: white; border: none; border-radius: 8px; padding: 12px 18px; cursor: pointer; font-size: 1rem; font-weight: 700; transition: background 0.2s; white-space: nowrap; }
+    .send-btn:hover { background: #0284c7; }
+    .send-btn:disabled { background: #475569; cursor: not-allowed; }
+
+    .status-bar { padding: 4px 20px; background: #0f172a; font-size: 0.72rem; color: #64748b; border-top: 1px solid #1e293b; }
+
+    /* Suggestions */
+    .suggestions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 12px; }
+    .suggestion { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 6px 12px; font-size: 0.78rem; color: #94a3b8; cursor: pointer; transition: all 0.2s; }
+    .suggestion:hover { background: #334155; color: #e2e8f0; border-color: #0ea5e9; }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Military RAG Chat</h1>
+  <span class="badge">GPT-4o-mini</span>
+  <span class="badge" style="background:#7c3aed">LangGraph</span>
+</header>
+
+<div class="main">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <h2>Documentos</h2>
+    <div class="upload-zone" id="dropZone">
+      <div class="icon">📄</div>
+      <label for="fileInput">Arrastra o haz clic para subir<br><small style="color:#64748b">PDF, XLSX, XLS, DOCX, CSV</small></label>
+      <input type="file" id="fileInput" accept=".pdf,.xlsx,.xls,.docx,.csv" multiple />
+    </div>
+    <button class="upload-btn" id="uploadBtn" disabled>Subir documento</button>
+    <div id="uploadStatus" style="font-size:0.8rem;color:#94a3b8;min-height:20px;"></div>
+    <h2 style="margin-top:8px">Cargados</h2>
+    <ul class="doc-list" id="docList">
+      <li style="color:#64748b;font-size:0.8rem;">Sin documentos cargados.</li>
+    </ul>
+  </aside>
+
+  <!-- Chat -->
+  <div class="chat-area">
+    <div class="messages" id="messages">
+      <div class="message assistant">
+        <div class="bubble">¡Hola! Soy tu asistente RAG para documentos militares.
+
+Sube un documento y podrás preguntarme cosas como:
+• ¿Cuántas personas hay en el Anexo A?
+• ¿Cuántos generales, jefes, oficiales y tropa hay?
+• ¿Quién tiene la calificación más alta?
+• Lista el personal del C.G. IV R.M.
+• ¿Cuántos suscriptores hay en total excluyendo los Anexos B-F?</div>
+      </div>
+    </div>
+
+    <div class="suggestions" id="suggestions">
+      <span class="suggestion" onclick="setSuggestion(this)">¿Cuántos generales hay en total?</span>
+      <span class="suggestion" onclick="setSuggestion(this)">¿Cuántas personas hay en el Anexo A?</span>
+      <span class="suggestion" onclick="setSuggestion(this)">Lista el personal por unidad</span>
+      <span class="suggestion" onclick="setSuggestion(this)">¿Quién tiene calificación mayor a 90?</span>
+      <span class="suggestion" onclick="setSuggestion(this)">¿Cuántos suscriptores hay excluyendo Anexos B al F?</span>
+    </div>
+
+    <div class="input-bar">
+      <textarea id="queryInput" placeholder="Escribe tu consulta..." rows="1" onkeydown="handleKey(event)"></textarea>
+      <button class="send-btn" id="sendBtn" onclick="sendMessage()">Enviar</button>
+    </div>
+    <div class="status-bar" id="statusBar">Listo</div>
+  </div>
+</div>
+
+<script>
+  const API = '';
+  let sessionId = 'session_' + Math.random().toString(36).substr(2, 9);
+  let selectedFiles = [];
+  let loadedDocIds = [];
+
+  // File selection
+  const fileInput = document.getElementById('fileInput');
+  const uploadBtn = document.getElementById('uploadBtn');
+  const dropZone = document.getElementById('dropZone');
+
+  fileInput.addEventListener('change', (e) => {
+    selectedFiles = Array.from(e.target.files);
+    uploadBtn.disabled = selectedFiles.length === 0;
+    document.getElementById('uploadStatus').textContent = selectedFiles.length > 0
+      ? `${selectedFiles.length} archivo(s) seleccionado(s)`
+      : '';
+  });
+
+  dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.style.borderColor = '#38bdf8'; });
+  dropZone.addEventListener('dragleave', () => { dropZone.style.borderColor = '#475569'; });
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.style.borderColor = '#475569';
+    selectedFiles = Array.from(e.dataTransfer.files);
+    uploadBtn.disabled = selectedFiles.length === 0;
+    document.getElementById('uploadStatus').textContent = `${selectedFiles.length} archivo(s) listo(s)`;
+  });
+
+  // Upload
+  uploadBtn.addEventListener('click', async () => {
+    if (!selectedFiles.length) return;
+    uploadBtn.disabled = true;
+    document.getElementById('uploadStatus').textContent = 'Subiendo...';
+
+    for (const file of selectedFiles) {
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+        const res = await fetch(`${API}/upload`, { method: 'POST', body: formData });
+        const data = await res.json();
+        if (res.ok) {
+          loadedDocIds.push(data.doc_id);
+          addDocToList(data);
+          document.getElementById('uploadStatus').textContent = `✓ ${file.name} procesado`;
+        } else {
+          document.getElementById('uploadStatus').textContent = `✗ Error: ${data.detail}`;
+        }
+      } catch (e) {
+        document.getElementById('uploadStatus').textContent = `✗ Error de red: ${e.message}`;
+      }
+    }
+    selectedFiles = [];
+    fileInput.value = '';
+    uploadBtn.disabled = true;
+    await refreshDocs();
+  });
+
+  function addDocToList(data) {
+    const list = document.getElementById('docList');
+    if (list.children[0]?.style.color === 'rgb(100, 116, 139)') list.innerHTML = '';
+    const li = document.createElement('li');
+    li.className = 'doc-item';
+    const annexTags = (data.annex_labels || []).map(a => `<span class="tag">Anexo ${a}</span>`).join('');
+    li.innerHTML = `
+      <div class="doc-name" title="${data.filename}">${data.filename}</div>
+      <div class="doc-meta">${data.record_count} registros • ${data.doc_type.toUpperCase()}</div>
+      <div class="doc-tags">${annexTags}</div>
+    `;
+    list.appendChild(li);
+  }
+
+  async function refreshDocs() {
+    try {
+      const res = await fetch(`${API}/documents`);
+      const data = await res.json();
+      if (data.documents && data.documents.length > 0) {
+        const list = document.getElementById('docList');
+        list.innerHTML = '';
+        loadedDocIds = data.documents.map(d => d.doc_id);
+        data.documents.forEach(d => addDocToList(d));
+      }
+    } catch (e) { /* silent */ }
+  }
+
+  // Chat
+  function setSuggestion(el) {
+    document.getElementById('queryInput').value = el.textContent;
+    document.getElementById('queryInput').focus();
+  }
+
+  function handleKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  }
+
+  async function sendMessage() {
+    const input = document.getElementById('queryInput');
+    const query = input.value.trim();
+    if (!query) return;
+
+    input.value = '';
+    document.getElementById('sendBtn').disabled = true;
+    setStatus('Procesando consulta...');
+
+    appendMessage('user', query);
+    const thinkingId = appendThinking();
+
+    try {
+      const res = await fetch(`${API}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          session_id: sessionId,
+          query: query,
+          doc_ids: loadedDocIds.length > 0 ? loadedDocIds : null,
+        }),
+      });
+      const data = await res.json();
+      removeThinking(thinkingId);
+      if (res.ok) {
+        appendMessage('assistant', data.response, data.query_type, data.sources);
+        setStatus(`Listo • Tipo: ${data.query_type} • Fuentes: ${data.sources?.join(', ') || 'N/A'}`);
+      } else {
+        appendMessage('assistant', `Error: ${data.detail}`);
+        setStatus('Error en la consulta');
+      }
+    } catch (e) {
+      removeThinking(thinkingId);
+      appendMessage('assistant', `Error de red: ${e.message}`);
+      setStatus('Error de red');
+    }
+
+    document.getElementById('sendBtn').disabled = false;
+  }
+
+  function appendMessage(role, text, queryType, sources) {
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = `message ${role}`;
+    const typeBadge = queryType ? `<span class="type-badge type-${queryType}">${queryType}</span>` : '';
+    const srcText = sources && sources.length ? `Fuentes: ${sources.join(', ')}` : '';
+    div.innerHTML = `
+      <div class="bubble">${escapeHtml(text)}</div>
+      ${role === 'assistant' ? `<div class="meta">${typeBadge}${srcText}</div>` : ''}
+    `;
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+    return div.id;
+  }
+
+  let thinkingCounter = 0;
+  function appendThinking() {
+    const id = 'thinking_' + (++thinkingCounter);
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'message assistant';
+    div.id = id;
+    div.innerHTML = '<div class="thinking"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+    return id;
+  }
+
+  function removeThinking(id) {
+    document.getElementById(id)?.remove();
+  }
+
+  function setStatus(msg) {
+    document.getElementById('statusBar').textContent = msg;
+  }
+
+  function escapeHtml(text) {
+    return text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+  }
+
+  // Load docs on start
+  refreshDocs();
+</script>
+</body>
+</html>
